@@ -9,9 +9,9 @@ const app = new Hono();
 app.use('*', cors());
 app.use('*', logger(console.log));
 
-// Simple admin authentication (for demo purposes)
-const ADMIN_EMAIL = 'admin@deliveryhub.com';
-const ADMIN_PASSWORD = 'admin123';
+// Demo credentials disabled (AD-002). Authentication is handled via Express backend.
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 
 // Helper to generate mock data
 function generateMockData() {
@@ -72,26 +72,7 @@ function generateMockData() {
 
 // Auth
 app.post('/make-server-d5a6a6f2/auth/login', async (c) => {
-  try {
-    const { email, password } = await c.req.json();
-    
-    if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
-      const token = 'admin-token-' + Date.now();
-      
-      return c.json({
-        token,
-        user: {
-          email: ADMIN_EMAIL,
-          role: 'admin',
-        },
-      });
-    }
-    
-    return c.json({ error: 'Invalid credentials' }, 401);
-  } catch (err: any) {
-    console.log('Login error:', err);
-    return c.json({ error: err.message }, 500);
-  }
+  return c.json({ error: 'Demo authentication disabled. Please use the backend Express API.' }, 403);
 });
 
 // Dashboard Stats
