@@ -1,41 +1,65 @@
-import React, { useState, useEffect } from 'react';
-import { Login } from './components/Login';
-import { AdminDashboard } from './components/AdminDashboard';
-import { Toaster } from './components/ui/sonner';
-import { clearStoredSession, getStoredToken, setStoredSession } from './lib/auth';
-import { getMe } from './lib/api';
-import type { User } from './lib/models';
+import React, { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
+import { Login } from "./components/Login";
+import { AdminDashboard } from "./components/AdminDashboard";
+import { Toaster } from "./components/ui/sonner";
+import {
+  clearStoredSession,
+  purgeLegacyTokenStorage,
+  useIdleTimeout,
+} from "./lib/auth";
+import { getMe, logoutAdmin, setUnauthorizedHandler } from "./lib/api";
+import type { User } from "./lib/models";
+
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes (AD-011)
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [adminUser, setAdminUser] = useState<User | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
-  // Check for existing authentication on mount
+  const handleLogout = useCallback(async (reason?: string) => {
+    await logoutAdmin().catch(() => {});
+    clearStoredSession();
+    setIsAuthenticated(false);
+    setAdminUser(null);
+    if (reason) {
+      toast.info(reason);
+    }
+  }, []);
+
+  // Global 401 session expiration handler (AD-005)
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setIsAuthenticated(false);
+      setAdminUser(null);
+      toast.error("Your admin session expired. Please sign in again.");
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  // 15-minute idle auto-logout (AD-011)
+  useIdleTimeout(isAuthenticated, IDLE_TIMEOUT_MS, () => {
+    void handleLogout("Signed out automatically after 15 minutes of inactivity.");
+  });
+
+  // Restore HttpOnly cookie session via /api/auth/me (zero localStorage JWT — AD-006)
+  useEffect(() => {
+    purgeLegacyTokenStorage();
+
     const initializeSession = async () => {
-      const token = getStoredToken();
-
-      if (!token) {
-        setIsCheckingAuth(false);
-        return;
-      }
-
       try {
         const user = await getMe();
-        if (user.role !== 'admin') {
-          clearStoredSession();
+        if (user.role !== "admin") {
+          await logoutAdmin().catch(() => {});
           setIsAuthenticated(false);
           setAdminUser(null);
-          setIsCheckingAuth(false);
           return;
         }
 
-        setStoredSession(token, user);
         setAdminUser(user);
         setIsAuthenticated(true);
-      } catch (err) {
-        console.error('Error restoring session:', err);
+      } catch {
         clearStoredSession();
         setIsAuthenticated(false);
         setAdminUser(null);
@@ -44,16 +68,15 @@ export default function App() {
       }
     };
 
-    initializeSession();
+    void initializeSession();
   }, []);
 
-  // Show loading state while checking authentication
   if (isCheckingAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading...</p>
+          <p className="mt-4 text-gray-600">Verifying admin session...</p>
         </div>
       </div>
     );
@@ -63,10 +86,9 @@ export default function App() {
     return (
       <>
         <Login
-          onLogin={(session) => {
-            setStoredSession(session.token, session.user);
+          onLogin={(user) => {
+            setAdminUser(user);
             setIsAuthenticated(true);
-            setAdminUser(session.user);
           }}
         />
         <Toaster richColors />
@@ -78,11 +100,8 @@ export default function App() {
     <>
       <AdminDashboard
         adminUser={adminUser}
-        onLogout={() => {
-          clearStoredSession();
-          setIsAuthenticated(false);
-          setAdminUser(null);
-        }}
+        onUserUpdate={(updated) => setAdminUser(updated)}
+        onLogout={() => void handleLogout("Signed out of DeliveryHub Admin Console.")}
       />
       <Toaster richColors />
     </>

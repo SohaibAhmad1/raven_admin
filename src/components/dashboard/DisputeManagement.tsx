@@ -1,16 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
-import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
-import { Textarea } from '../ui/textarea';
+import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui/card";
+import { Button } from "../ui/button";
+import { Badge } from "../ui/badge";
+import { Input } from "../ui/input";
+import { Label } from "../ui/label";
+import { Textarea } from "../ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../ui/table';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
 import {
   Dialog,
   DialogContent,
@@ -18,398 +21,521 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '../ui/dialog';
+} from "../ui/dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../ui/select';
-import { Input } from '../ui/input';
-import { Label } from '../ui/label';
-import { AlertCircle, Eye, CheckCircle, XCircle, PoundSterling } from 'lucide-react';
-import { projectId, publicAnonKey } from '../../utils/supabase/info';
-import { toast } from 'sonner@2.0.3';
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../ui/table";
+import {
+  AlertTriangle,
+  RefreshCw,
+  ShieldAlert,
+  Search,
+  UserCheck,
+  CheckCircle2,
+  PhoneCall,
+} from "lucide-react";
+import {
+  formatApiError,
+  getDeliveries,
+  getSupportCases,
+  updateSupportCase,
+} from "../../lib/api";
+import { hasPermission } from "../../lib/auth";
+import type { AdminDelivery, PaginationMeta, SupportCase, User } from "../../lib/models";
+import { PaginationBar } from "../shared/PaginationBar";
 
-export function DisputeManagement() {
-  const [disputes, setDisputes] = useState<any[]>([]);
-  const [selectedDispute, setSelectedDispute] = useState<any>(null);
-  const [resolution, setResolution] = useState('');
-  const [refundAmount, setRefundAmount] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+export function DisputeManagement({ adminUser }: { adminUser?: User | null }) {
+  const canWrite = hasPermission(adminUser, "support:write");
+
+  const [cases, setCases] = useState<SupportCase[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+  });
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [severityFilter, setSeverityFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchDisputes();
-  }, []);
+  // Selected support case drawer state
+  const [selectedCase, setSelectedCase] = useState<SupportCase | null>(null);
+  const [editStatus, setEditStatus] = useState<SupportCase["status"]>("open");
+  const [editSeverity, setEditSeverity] = useState<SupportCase["severity"]>("normal");
+  const [editNotes, setEditNotes] = useState("");
+  const [savingCase, setSavingCase] = useState(false);
 
-  const fetchDisputes = async () => {
+  // Secondary tab: failed / returned / cancelled order exceptions
+  const [flaggedDeliveries, setFlaggedDeliveries] = useState<AdminDelivery[]>([]);
+
+  const loadCases = async (page = pagination.page) => {
     try {
-      const token = localStorage.getItem('admin_token');
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-d5a6a6f2/disputes`,
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        setDisputes(data.disputes || []);
-      }
+      setLoading(true);
+      const res = await getSupportCases({
+        page,
+        limit: 20,
+        status: statusFilter,
+        severity: severityFilter,
+        category: categoryFilter,
+        search: searchQuery,
+      });
+      setCases(res.cases);
+      setPagination(res.pagination);
     } catch (err) {
-      console.error('Error fetching disputes:', err);
+      toast.error(formatApiError(err));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleResolveDispute = async (action: 'approve' | 'reject') => {
-    if (!selectedDispute) return;
-
+  const loadExceptions = async () => {
     try {
-      const token = localStorage.getItem('admin_token');
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-d5a6a6f2/disputes/${selectedDispute.id}/resolve`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            action,
-            resolution,
-            refundAmount: refundAmount ? parseFloat(refundAmount) : 0,
-          }),
-        }
+      const res = await getDeliveries({ limit: 50 });
+      setFlaggedDeliveries(
+        (res.deliveries || []).filter((d) => ["failed", "returned", "cancelled"].includes(d.status)),
       );
-
-      if (response.ok) {
-        toast.success(`Dispute ${action === 'approve' ? 'approved' : 'rejected'} successfully`);
-        setSelectedDispute(null);
-        setResolution('');
-        setRefundAmount('');
-        fetchDisputes();
-      } else {
-        throw new Error('Failed to resolve dispute');
-      }
-    } catch (err: any) {
-      console.error('Error resolving dispute:', err);
-      toast.error(err.message || 'Failed to resolve dispute');
+    } catch {
+      // Optional secondary tab
     }
   };
 
-  const viewDisputeDetails = (dispute: any) => {
-    setSelectedDispute(dispute);
-    setResolution('');
-    setRefundAmount('');
+  useEffect(() => {
+    void loadExceptions();
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void loadCases(1);
+    }, 200);
+    return () => clearTimeout(t);
+  }, [statusFilter, severityFilter, categoryFilter, searchQuery]);
+
+  const openCaseDrawer = (item: SupportCase) => {
+    setSelectedCase(item);
+    setEditStatus(item.status);
+    setEditSeverity(item.severity);
+    setEditNotes(item.resolution_notes || "");
   };
 
-  const filteredDisputes = statusFilter === 'all'
-    ? disputes
-    : disputes.filter(d => d.status === statusFilter);
+  const handleSaveCase = async (assignToSelf = false) => {
+    if (!selectedCase) return;
+    setSavingCase(true);
+    try {
+      const res = await updateSupportCase(selectedCase.id, {
+        status: assignToSelf && editStatus === "open" ? "in_progress" : editStatus,
+        severity: editSeverity,
+        assigned_to: assignToSelf && adminUser ? adminUser.id : selectedCase.assigned_to ?? null,
+        resolution_notes: editNotes.trim() || null,
+      });
+      toast.success(res.message);
+      setSelectedCase(null);
+      await loadCases(pagination.page);
+    } catch (err) {
+      toast.error(formatApiError(err));
+    } finally {
+      setSavingCase(false);
+    }
+  };
+
+  const criticalOpenCount = cases.filter(
+    (c) => (c.severity === "critical" || c.category === "safety_999") && ["open", "in_progress"].includes(c.status),
+  ).length;
+
+  const getSeverityBadge = (sev: string, cat: string) => {
+    if (cat === "safety_999" || sev === "critical") {
+      return <Badge variant="destructive">CRITICAL / 999</Badge>;
+    }
+    if (sev === "high") {
+      return <Badge className="bg-orange-600 text-white">High</Badge>;
+    }
+    if (sev === "normal") {
+      return <Badge variant="secondary">Normal</Badge>;
+    }
+    return <Badge variant="outline">Low</Badge>;
+  };
 
   return (
-    <div className="p-8">
-      <div className="mb-8">
-        <h1 className="text-gray-900 mb-2">Dispute & Claim Management</h1>
-        <p className="text-gray-600">Handle user and rider disputes for deliveries</p>
+    <div className="p-6 md:p-8 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Support, Disputes &amp; Safety 999 Queue</h1>
+          <p className="text-sm text-gray-600 mt-1">
+            Triage live customer and courier support cases, damage claims, payment disputes, and UK 999 safety escalations.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            void loadCases(pagination.page);
+            void loadExceptions();
+          }}
+          disabled={loading}
+        >
+          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="bg-yellow-100 p-3 rounded-lg">
-                <AlertCircle className="w-6 h-6 text-yellow-600" />
-              </div>
-              <div>
-                <div className="text-2xl font-semibold text-gray-900">
-                  {disputes.filter(d => d.status === 'pending').length}
-                </div>
-                <div className="text-sm text-gray-600">Pending Disputes</div>
-              </div>
-            </div>
-          </CardContent>
+      {criticalOpenCount > 0 && (
+        <Card className="border-red-300 bg-red-50">
+          <CardHeader className="py-3">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2 text-red-900">
+              <PhoneCall className="w-4 h-4 text-red-700" />
+              {criticalOpenCount} Open Critical / Safety 999 Incident{criticalOpenCount > 1 ? "s" : ""} Requiring Immediate Review
+            </CardTitle>
+          </CardHeader>
         </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="bg-green-100 p-3 rounded-lg">
-                <CheckCircle className="w-6 h-6 text-green-600" />
-              </div>
-              <div>
-                <div className="text-2xl font-semibold text-gray-900">
-                  {disputes.filter(d => d.status === 'resolved').length}
-                </div>
-                <div className="text-sm text-gray-600">Resolved</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="bg-red-100 p-3 rounded-lg">
-                <XCircle className="w-6 h-6 text-red-600" />
-              </div>
-              <div>
-                <div className="text-2xl font-semibold text-gray-900">
-                  {disputes.filter(d => d.status === 'rejected').length}
-                </div>
-                <div className="text-sm text-gray-600">Rejected</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="bg-blue-100 p-3 rounded-lg">
-                <PoundSterling className="w-6 h-6 text-blue-600" />
-              </div>
-              <div>
-                <div className="text-2xl font-semibold text-gray-900">
-                  £{disputes.reduce((sum, d) => sum + (d.refundAmount || 0), 0).toFixed(2)}
-                </div>
-                <div className="text-sm text-gray-600">Total Refunded</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      )}
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>All Disputes</CardTitle>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="resolved">Resolved</SelectItem>
-                <SelectItem value="rejected">Rejected</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="text-center py-8 text-gray-500">Loading disputes...</div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>ID</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Delivery</TableHead>
-                  <TableHead>Filed By</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead>Amount (£)</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredDisputes.length > 0 ? (
-                  filteredDisputes.map((dispute) => (
-                    <TableRow key={dispute.id}>
-                      <TableCell className="font-medium">#{dispute.id}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{dispute.type}</Badge>
-                      </TableCell>
-                      <TableCell>#{dispute.deliveryId}</TableCell>
-                      <TableCell>{dispute.filedBy}</TableCell>
-                      <TableCell className="max-w-xs truncate">{dispute.reason}</TableCell>
-                      <TableCell>£{dispute.amount}</TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            dispute.status === 'resolved' ? 'default' :
-                            dispute.status === 'rejected' ? 'destructive' :
-                            'secondary'
-                          }
-                        >
-                          {dispute.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{dispute.date}</TableCell>
-                      <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => viewDisputeDetails(dispute)}
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={9} className="text-center py-8 text-gray-500">
-                      No disputes found
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      <Tabs defaultValue="cases" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="cases">Support Cases ({pagination.total})</TabsTrigger>
+          <TabsTrigger value="exceptions">
+            Order Exceptions ({flaggedDeliveries.length})
+          </TabsTrigger>
+        </TabsList>
 
-      {/* Dispute Details Dialog */}
-      <Dialog open={!!selectedDispute} onOpenChange={() => setSelectedDispute(null)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Dispute Details #{selectedDispute?.id}</DialogTitle>
-            <DialogDescription>Review and resolve the dispute claim</DialogDescription>
-          </DialogHeader>
+        <TabsContent value="cases">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CardTitle>Support &amp; Safety Cases</CardTitle>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="w-32">
+                      <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Status</SelectItem>
+                      <SelectItem value="open">Open</SelectItem>
+                      <SelectItem value="in_progress">In Progress</SelectItem>
+                      <SelectItem value="resolved">Resolved</SelectItem>
+                      <SelectItem value="closed">Closed</SelectItem>
+                    </SelectContent>
+                  </Select>
 
-          {selectedDispute && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label className="text-gray-600">Type</Label>
-                  <div className="font-medium">{selectedDispute.type}</div>
-                </div>
-                <div>
-                  <Label className="text-gray-600">Status</Label>
-                  <div>
-                    <Badge
-                      variant={
-                        selectedDispute.status === 'resolved' ? 'default' :
-                        selectedDispute.status === 'rejected' ? 'destructive' :
-                        'secondary'
-                      }
-                    >
-                      {selectedDispute.status}
-                    </Badge>
+                  <Select value={severityFilter} onValueChange={setSeverityFilter}>
+                    <SelectTrigger className="w-32">
+                      <SelectValue placeholder="Severity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Severity</SelectItem>
+                      <SelectItem value="critical">Critical</SelectItem>
+                      <SelectItem value="high">High</SelectItem>
+                      <SelectItem value="normal">Normal</SelectItem>
+                      <SelectItem value="low">Low</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                    <SelectTrigger className="w-40">
+                      <SelectValue placeholder="Category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Categories</SelectItem>
+                      <SelectItem value="safety_999">Safety 999</SelectItem>
+                      <SelectItem value="delivery_issue">Delivery Issue</SelectItem>
+                      <SelectItem value="payment_refund">Payment / Refund</SelectItem>
+                      <SelectItem value="damaged_lost">Damaged / Lost</SelectItem>
+                      <SelectItem value="rider_breakdown">Courier Breakdown</SelectItem>
+                      <SelectItem value="account">Account</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <div className="relative w-56">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <Input
+                      placeholder="Search subject or order ID..."
+                      className="pl-9"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
                   </div>
                 </div>
-                <div>
-                  <Label className="text-gray-600">Delivery ID</Label>
-                  <div className="font-medium">#{selectedDispute.deliveryId}</div>
-                </div>
-                <div>
-                  <Label className="text-gray-600">Filed By</Label>
-                  <div className="font-medium">{selectedDispute.filedBy}</div>
-                </div>
-                <div>
-                  <Label className="text-gray-600">Amount</Label>
-                  <div className="font-medium">£{selectedDispute.amount}</div>
-                </div>
-                <div>
-                  <Label className="text-gray-600">Date Filed</Label>
-                  <div className="font-medium">{selectedDispute.date}</div>
-                </div>
               </div>
-
-              <div>
-                <Label className="text-gray-600">Reason</Label>
-                <div className="mt-1 p-3 bg-gray-50 rounded">{selectedDispute.reason}</div>
-              </div>
-
-              <div>
-                <Label className="text-gray-600">Description</Label>
-                <div className="mt-1 p-3 bg-gray-50 rounded">{selectedDispute.description}</div>
-              </div>
-
-              {selectedDispute.evidence && (
-                <div>
-                  <Label className="text-gray-600">Evidence</Label>
-                  <div className="mt-1 p-3 bg-gray-50 rounded text-sm">
-                    {selectedDispute.evidence}
-                  </div>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="py-10 text-center text-gray-500 text-sm">Loading support queue...</div>
+              ) : cases.length === 0 ? (
+                <div className="py-10 text-center text-gray-500 text-sm">
+                  <ShieldAlert className="w-8 h-8 mx-auto mb-2 text-gray-300" />
+                  No support cases match your current filters.
                 </div>
-              )}
-
-              {selectedDispute.status === 'pending' && (
+              ) : (
                 <>
-                  <div className="border-t pt-4">
-                    <h3 className="font-medium mb-3">Resolution</h3>
-                    <div className="space-y-4">
-                      <div>
-                        <Label htmlFor="resolution">Resolution Notes</Label>
-                        <Textarea
-                          id="resolution"
-                          placeholder="Enter your resolution notes..."
-                          value={resolution}
-                          onChange={(e) => setResolution(e.target.value)}
-                          rows={4}
-                        />
-                      </div>
-
-                      <div>
-                        <Label htmlFor="refundAmount">Refund Amount (£)</Label>
-                        <Input
-                          id="refundAmount"
-                          type="number"
-                          step="0.01"
-                          placeholder="0.00"
-                          value={refundAmount}
-                          onChange={(e) => setRefundAmount(e.target.value)}
-                        />
-                      </div>
-                    </div>
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Severity</TableHead>
+                          <TableHead>Subject &amp; Category</TableHead>
+                          <TableHead>Reporter</TableHead>
+                          <TableHead>Order</TableHead>
+                          <TableHead>Assignee</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Created</TableHead>
+                          <TableHead className="text-right">Action</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {cases.map((item) => (
+                          <TableRow
+                            key={item.id}
+                            className={item.category === "safety_999" ? "bg-red-50/40" : ""}
+                          >
+                            <TableCell>{getSeverityBadge(item.severity, item.category)}</TableCell>
+                            <TableCell className="max-w-xs">
+                              <div className="font-medium text-sm text-gray-900 truncate">
+                                {item.subject}
+                              </div>
+                              <div className="text-xs text-gray-500 capitalize">
+                                {item.category.replace(/_/g, " ")}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              <div className="font-medium">
+                                {item.reporter?.name || item.user_role}
+                              </div>
+                              <div className="text-gray-500">
+                                {item.reporter?.email || item.user_id.slice(0, 8)}
+                              </div>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs">
+                              {item.order_id ? `#${item.order_id.slice(0, 8)}` : "—"}
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              {item.assignee?.name || item.assignee?.email || (
+                                <span className="text-gray-400">Unassigned</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={
+                                  item.status === "resolved" || item.status === "closed"
+                                    ? "default"
+                                    : item.status === "in_progress"
+                                    ? "secondary"
+                                    : "destructive"
+                                }
+                              >
+                                {item.status.replace(/_/g, " ")}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs text-gray-500 whitespace-nowrap">
+                              {new Date(item.created_at).toLocaleString("en-GB")}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => openCaseDrawer(item)}
+                              >
+                                Manage
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   </div>
-
-                  <DialogFooter>
-                    <Button
-                      variant="outline"
-                      onClick={() => setSelectedDispute(null)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      onClick={() => handleResolveDispute('reject')}
-                    >
-                      <XCircle className="w-4 h-4 mr-2" />
-                      Reject Claim
-                    </Button>
-                    <Button onClick={() => handleResolveDispute('approve')}>
-                      <CheckCircle className="w-4 h-4 mr-2" />
-                      Approve & Refund
-                    </Button>
-                  </DialogFooter>
+                  <PaginationBar
+                    pagination={pagination}
+                    onPageChange={(nextPage) => void loadCases(nextPage)}
+                    itemLabel="support cases"
+                  />
                 </>
               )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-              {selectedDispute.status !== 'pending' && (
-                <div className="bg-gray-50 p-4 rounded">
-                  <h3 className="font-medium mb-2">Resolution Details</h3>
-                  <div className="space-y-2 text-sm">
-                    <div>
-                      <span className="text-gray-600">Status:</span>{' '}
-                      <span className="font-medium">{selectedDispute.status}</span>
-                    </div>
-                    {selectedDispute.resolutionNotes && (
-                      <div>
-                        <span className="text-gray-600">Notes:</span>{' '}
-                        <span>{selectedDispute.resolutionNotes}</span>
-                      </div>
-                    )}
-                    {selectedDispute.refundAmount > 0 && (
-                      <div>
-                        <span className="text-gray-600">Refunded:</span>{' '}
-                        <span className="font-medium">£{selectedDispute.refundAmount}</span>
-                      </div>
-                    )}
+        <TabsContent value="exceptions">
+          <Card>
+            <CardHeader>
+              <CardTitle>Failed, Returned &amp; Cancelled Orders</CardTitle>
+              <CardDescription>
+                Cross-reference order exceptions that may require customer follow-up or refund review.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {flaggedDeliveries.length === 0 ? (
+                <div className="text-center py-8 text-gray-500 text-sm">
+                  <AlertTriangle className="w-7 h-7 mx-auto mb-2 text-gray-300" />
+                  No failed, returned, or cancelled deliveries.
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Reason / Notes</TableHead>
+                      <TableHead>Fare (£)</TableHead>
+                      <TableHead>Date</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {flaggedDeliveries.map((d) => (
+                      <TableRow key={`${d.order_type}-${d.id}`}>
+                        <TableCell className="font-mono text-xs">#{d.id.slice(0, 8)}</TableCell>
+                        <TableCell className="capitalize">{d.order_type}</TableCell>
+                        <TableCell>
+                          <Badge variant={d.status === "failed" ? "destructive" : "secondary"}>
+                            {d.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-gray-700">
+                          {d.failure_reason || d.failure_notes || "—"}
+                        </TableCell>
+                        <TableCell className="font-medium">
+                          £{Number(d.total_fare || 0).toFixed(2)}
+                        </TableCell>
+                        <TableCell className="text-xs text-gray-500">
+                          {new Date(d.created_at).toLocaleString("en-GB")}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* Case Triage & Resolution Dialog */}
+      <Dialog open={Boolean(selectedCase)} onOpenChange={(open) => !open && setSelectedCase(null)}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span>{selectedCase?.subject}</span>
+              {selectedCase && getSeverityBadge(selectedCase.severity, selectedCase.category)}
+            </DialogTitle>
+            <DialogDescription>
+              Case ID: {selectedCase?.id} • Category: {selectedCase?.category.replace(/_/g, " ")}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedCase && (
+            <div className="space-y-4 text-sm">
+              <div className="p-3.5 rounded-lg bg-gray-50 border space-y-1.5">
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-gray-500">Reporter: </span>
+                    <span className="font-medium">
+                      {selectedCase.reporter?.name || selectedCase.user_role} ({selectedCase.reporter?.email || "—"})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Phone: </span>
+                    <span className="font-medium">{selectedCase.reporter?.phone || "N/A"}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Order ID: </span>
+                    <span className="font-mono">{selectedCase.order_id || "None"}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500">Assigned To: </span>
+                    <span className="font-medium">
+                      {selectedCase.assignee?.name || selectedCase.assignee?.email || "Unassigned"}
+                    </span>
                   </div>
                 </div>
-              )}
+                <div className="pt-2 border-t text-gray-800 whitespace-pre-wrap">
+                  {selectedCase.description}
+                </div>
+                {selectedCase.metadata && Object.keys(selectedCase.metadata).length > 0 && (
+                  <pre className="text-[11px] bg-slate-900 text-slate-100 p-2 rounded overflow-x-auto mt-2">
+                    {JSON.stringify(selectedCase.metadata, null, 2)}
+                  </pre>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Case Status</Label>
+                  <Select
+                    disabled={!canWrite}
+                    value={editStatus}
+                    onValueChange={(v) => setEditStatus(v as SupportCase["status"])}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="open">Open</SelectItem>
+                      <SelectItem value="in_progress">In Progress</SelectItem>
+                      <SelectItem value="resolved">Resolved</SelectItem>
+                      <SelectItem value="closed">Closed</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Severity</Label>
+                  <Select
+                    disabled={!canWrite}
+                    value={editSeverity}
+                    onValueChange={(v) => setEditSeverity(v as SupportCase["severity"])}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="low">Low</SelectItem>
+                      <SelectItem value="normal">Normal</SelectItem>
+                      <SelectItem value="high">High</SelectItem>
+                      <SelectItem value="critical">Critical</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="resolution-notes">Resolution / Investigation Notes</Label>
+                <Textarea
+                  id="resolution-notes"
+                  rows={4}
+                  disabled={!canWrite}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="Document steps taken, contact made, and resolution outcome..."
+                />
+              </div>
             </div>
           )}
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setSelectedCase(null)} disabled={savingCase}>
+              Close
+            </Button>
+            {canWrite && selectedCase && (
+              <>
+                <Button
+                  variant="secondary"
+                  disabled={savingCase}
+                  onClick={() => void handleSaveCase(true)}
+                >
+                  <UserCheck className="w-4 h-4 mr-1.5" />
+                  Assign to Me &amp; Save
+                </Button>
+                <Button disabled={savingCase} onClick={() => void handleSaveCase(false)}>
+                  <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                  {savingCase ? "Saving..." : "Save Update"}
+                </Button>
+              </>
+            )}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
