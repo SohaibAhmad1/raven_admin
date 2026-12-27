@@ -53,19 +53,6 @@ export default defineConfig({
     target: 'esnext',
     outDir: 'dist',
     sourcemap: 'hidden',
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
-            if (id.includes('@radix-ui')) return 'vendor-radix';
-            if (id.includes('lucide-react')) return 'vendor-icons';
-            if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
-          }
-          return undefined;
-        },
-      },
-    },
   },
   server: {
     port: 3000,

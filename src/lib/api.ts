@@ -70,7 +70,7 @@ export class ApiError extends Error {
 }
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
-const DEFAULT_TIMEOUT_MS = 15000;
+const DEFAULT_TIMEOUT_MS = 45000;
 
 let unauthorizedHandler: (() => void) | null = null;
 const responseCache = new Map<string, { expiresAt: number; data: unknown }>();
