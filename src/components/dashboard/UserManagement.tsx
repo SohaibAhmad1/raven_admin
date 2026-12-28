@@ -279,7 +279,7 @@ export function UserManagement({ adminUser }: { adminUser?: User | null }) {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Users, Risk Flags &amp; Admin Roles</h1>
@@ -342,7 +342,7 @@ export function UserManagement({ adminUser }: { adminUser?: User | null }) {
                 </SelectContent>
               </Select>
 
-              <div className="relative w-64">
+              <div className="relative w-full sm:w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <Input
                   placeholder="Search name, email, phone..."
@@ -478,24 +478,29 @@ export function UserManagement({ adminUser }: { adminUser?: User | null }) {
       </Card>
 
       {/* User Detail, Risk Flags & RBAC Role Dialog */}
-      <Dialog open={Boolean(selectedUser)} onOpenChange={() => setSelectedUser(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+      <Dialog
+        open={Boolean(selectedUser)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedUser(null);
+        }}
+      >
+        <DialogContent className="max-w-2xl p-0 flex flex-col max-h-[90vh] overflow-hidden gap-0">
+          <DialogHeader className="shrink-0 border-b border-gray-200 bg-white px-5 sm:px-6 py-4 pr-12 text-left">
             <DialogTitle>Account Inspection &amp; Compliance</DialogTitle>
             <DialogDescription>
               Full account metadata, risk flags, and administrator sub-role controls. Hard deletion is permanently disabled to protect financial &amp; audit logs.
             </DialogDescription>
           </DialogHeader>
           {selectedUser && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-2 gap-3 text-sm p-4 rounded-lg bg-gray-50 border">
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm p-4 rounded-lg bg-gray-50 border">
                 <div>
                   <span className="text-xs text-gray-500 block">Name</span>
                   <span className="font-medium">{selectedUser.name || "N/A"}</span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-xs text-gray-500 block">Email</span>
-                  <span className="font-medium font-mono text-xs">{selectedUser.email}</span>
+                  <span className="font-medium font-mono text-xs break-all">{selectedUser.email}</span>
                 </div>
                 <div>
                   <span className="text-xs text-gray-500 block">Phone</span>
@@ -572,7 +577,7 @@ export function UserManagement({ adminUser }: { adminUser?: User | null }) {
                       value={editSubRole}
                       onValueChange={(v) => setEditSubRole(v as AdminSubRole)}
                     >
-                      <SelectTrigger className="w-56 bg-white">
+                      <SelectTrigger className="w-full sm:w-64 bg-white">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

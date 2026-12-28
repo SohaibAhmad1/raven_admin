@@ -339,7 +339,7 @@ export function PaymentsCommissions({ adminUser }: { adminUser?: User | null }) 
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
@@ -486,7 +486,7 @@ export function PaymentsCommissions({ adminUser }: { adminUser?: User | null }) 
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-gray-400" />
                     <Input
                       placeholder="Order UUID..."
-                      className="pl-9 h-9 w-44 text-xs"
+                      className="pl-9 h-9 w-full sm:w-44 text-xs"
                       value={orderSearch}
                       onChange={(e) => setOrderSearch(e.target.value)}
                     />
@@ -914,7 +914,7 @@ export function PaymentsCommissions({ adminUser }: { adminUser?: User | null }) 
 
       {/* Refund Dialog */}
       <Dialog open={isRefundDialogOpen} onOpenChange={setIsRefundDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Issue Audited Refund</DialogTitle>
             <DialogDescription className="text-xs">

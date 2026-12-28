@@ -35,6 +35,11 @@ import {
   FileText,
   AlertTriangle,
   RotateCcw,
+  ZoomIn,
+  Mail,
+  Phone,
+  MapPin,
+  Loader2,
 } from "lucide-react";
 import {
   ApiError,
@@ -157,6 +162,9 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
   const [selectedRider, setSelectedRider] = useState<RiderProfile | null>(null);
   const [adminNotes, setAdminNotes] = useState("");
   const [flaggedDocs, setFlaggedDocs] = useState<string[]>([]);
+  const [kycFormError, setKycFormError] = useState("");
+  const [previewDoc, setPreviewDoc] = useState<{ label: string; url: string } | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
@@ -236,6 +244,8 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
       setSelectedRider(rider);
       setAdminNotes(rider.rejection_reason || rider.admin_notes || "");
       setFlaggedDocs(rider.rejected_documents || []);
+      setKycFormError("");
+      setFailedImages({});
     } catch (err: unknown) {
       toast.error(formatApiError(err));
     } finally {
@@ -244,6 +254,7 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
   };
 
   const toggleFlaggedDoc = (docId: string) => {
+    setKycFormError("");
     setFlaggedDocs((prev) =>
       prev.includes(docId) ? prev.filter((d) => d !== docId) : [...prev, docId],
     );
@@ -251,12 +262,17 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
 
   const handleKycDecision = async (action: "approve" | "reject" | "resubmit_required") => {
     if (!selectedRider) return;
+    setKycFormError("");
     if (action !== "approve" && adminNotes.trim().length < 3) {
-      toast.error("Please provide a clear reason before rejecting or requesting resubmission.");
+      const msg = "Please provide a clear reason in Review Notes before rejecting or requesting resubmission.";
+      setKycFormError(msg);
+      toast.error(msg);
       return;
     }
     if (action === "resubmit_required" && flaggedDocs.length === 0) {
-      toast.error("Select at least one document that the courier must re-upload.");
+      const msg = "Check at least one document card above that the courier must re-upload.";
+      setKycFormError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -277,8 +293,11 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
       setRiders(listData.riders);
       setSelectedRider(refreshed);
       setFlaggedDocs(refreshed.rejected_documents || []);
+      setKycFormError("");
     } catch (err: unknown) {
-      toast.error(formatApiError(err));
+      const msg = formatApiError(err);
+      setKycFormError(msg);
+      toast.error(msg);
     } finally {
       setProcessingId(null);
     }
@@ -323,10 +342,14 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
     await executeSuspension(suspendTarget.rider, suspendTarget.suspend, reason);
   };
 
+  const uploadedDocCount = selectedRider
+    ? DOCUMENT_FIELDS.filter(({ key }) => Boolean(selectedRider[key])).length
+    : 0;
+
   return (
-    <div className="p-6 md:p-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-gray-900">Courier KYC &amp; Compliance Queue</h1>
           <p className="text-sm text-gray-600 mt-1">
             Inspect private signed UK documents, monitor licence/insurance expiries, request resubmissions, and manage suspensions.
@@ -361,6 +384,15 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
           >
             Verified ({counts.verified})
           </Button>
+          {counts.rejected > 0 && (
+            <Button
+              variant={verificationFilter === "rejected" ? "destructive" : "outline"}
+              size="sm"
+              onClick={() => setVerificationFilter("rejected")}
+            >
+              Rejected ({counts.rejected})
+            </Button>
+          )}
           <Button
             variant={verificationFilter === "expiring" ? "destructive" : "outline"}
             size="sm"
@@ -380,14 +412,14 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
 
       <Card>
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <CardTitle>Couriers ({filteredRiders.length})</CardTitle>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
               <Button variant="outline" size="sm" onClick={() => void fetchRiders()} disabled={loading}>
                 <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
                 Refresh
               </Button>
-              <div className="relative w-64">
+              <div className="relative w-full sm:w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <Input
                   placeholder="Search name, email, vehicle..."
@@ -496,219 +528,407 @@ export function RiderManagement({ adminUser }: { adminUser?: User | null }) {
         </CardContent>
       </Card>
 
-      {/* KYC Review Modal */}
-      <Dialog open={Boolean(selectedRider)} onOpenChange={() => setSelectedRider(null)}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Courier KYC &amp; Compliance Review</DialogTitle>
-            <DialogDescription>
-              Inspect signed UK private documents, check expiry dates, flag documents for resubmission, or approve verification.
+      {/* KYC Review Modal — 3-Zone Responsive Layout (Sticky Header / Scrollable Body / Sticky Footer) */}
+      <Dialog
+        open={Boolean(selectedRider)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedRider(null);
+            setKycFormError("");
+            setPreviewDoc(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-4xl p-0 flex flex-col max-h-[90vh] overflow-hidden gap-0">
+          {/* Sticky Header */}
+          <DialogHeader className="shrink-0 border-b border-gray-200 bg-white px-5 sm:px-6 py-4 pr-12 text-left">
+            <DialogTitle className="text-lg sm:text-xl font-semibold text-gray-900">
+              Courier KYC &amp; Compliance Review
+            </DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm text-gray-600">
+              Inspect signed UK private documents, verify expiry dates, flag items for re-upload, or approve courier access.
             </DialogDescription>
           </DialogHeader>
+
+          {/* Scrollable Content Body */}
           {selectedRider && (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-lg bg-gray-50 border">
-                <div>
-                  <div className="text-lg font-semibold">
-                    {selectedRider.user?.name || "Unnamed Courier"}
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5 space-y-5 bg-gray-50/70">
+              {/* Courier Identity & Compliance Card */}
+              <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-4 shadow-2xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-indigo-100 text-indigo-700 font-semibold flex items-center justify-center shrink-0 text-sm uppercase">
+                      {(selectedRider.user?.name || selectedRider.user?.email || "C").slice(0, 2)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-base sm:text-lg font-semibold text-gray-900 truncate">
+                        {selectedRider.user?.name || "Unnamed Courier"}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-gray-600 mt-0.5">
+                        <span className="inline-flex items-center gap-1 min-w-0 break-all">
+                          <Mail className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                          {selectedRider.user?.email || "No email"}
+                        </span>
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          <Phone className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                          {selectedRider.user?.phone || "No phone"}
+                        </span>
+                        {selectedRider.city && (
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                            {selectedRider.city}
+                            {selectedRider.zip ? `, ${selectedRider.zip}` : ""}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-sm text-gray-600">
-                    {selectedRider.user?.email} • {selectedRider.user?.phone || "No phone"}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {renderVerificationBadge(selectedRider)}
+                    {renderExpiryBadge(selectedRider)}
+                    <Badge variant={selectedRider.user?.is_active === false ? "destructive" : "outline"}>
+                      {selectedRider.user?.is_active === false ? "Suspended" : "Account Active"}
+                    </Badge>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {renderVerificationBadge(selectedRider)}
-                  {renderExpiryBadge(selectedRider)}
+
+                {/* Metadata Grid */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-gray-100 text-sm">
+                  <div className="rounded-lg bg-gray-50 px-3 py-2">
+                    <span className="text-[11px] font-medium text-gray-500 uppercase tracking-wide block">
+                      Vehicle
+                    </span>
+                    <span className="font-semibold text-gray-900 mt-0.5 block truncate">
+                      {selectedRider.vehicle_type || "Unassigned"}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 px-3 py-2">
+                    <span className="text-[11px] font-medium text-gray-500 uppercase tracking-wide block">
+                      Licence Expiry
+                    </span>
+                    <span
+                      className={`font-semibold mt-0.5 block ${
+                        (selectedRider.driver_license_days_left ?? 99) < 0
+                          ? "text-red-600"
+                          : (selectedRider.driver_license_days_left ?? 99) <= 30
+                          ? "text-amber-700"
+                          : "text-gray-900"
+                      }`}
+                    >
+                      {formatDate(selectedRider.driver_license_expires_at)}
+                      {selectedRider.driver_license_days_left != null
+                        ? ` (${selectedRider.driver_license_days_left}d)`
+                        : ""}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 px-3 py-2">
+                    <span className="text-[11px] font-medium text-gray-500 uppercase tracking-wide block">
+                      Insurance Expiry
+                    </span>
+                    <span
+                      className={`font-semibold mt-0.5 block ${
+                        (selectedRider.insurance_days_left ?? 99) < 0
+                          ? "text-red-600"
+                          : (selectedRider.insurance_days_left ?? 99) <= 30
+                          ? "text-amber-700"
+                          : "text-gray-900"
+                      }`}
+                    >
+                      {formatDate(selectedRider.insurance_expires_at)}
+                      {selectedRider.insurance_days_left != null
+                        ? ` (${selectedRider.insurance_days_left}d)`
+                        : ""}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 px-3 py-2">
+                    <span className="text-[11px] font-medium text-gray-500 uppercase tracking-wide block">
+                      Deliveries / Rating
+                    </span>
+                    <span className="font-semibold text-gray-900 mt-0.5 block">
+                      {selectedRider.total_deliveries ?? 0} • {selectedRider.rating ?? "0.0"}/5
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm p-3 rounded-lg border bg-white">
-                <div>
-                  <span className="text-xs text-gray-500 uppercase block">Vehicle</span>
-                  <span className="font-medium">{selectedRider.vehicle_type || "N/A"}</span>
+              {/* KYC Documents Grid */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">
+                      KYC Documents
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      Click any preview to zoom full-screen. Check any document requiring re-upload.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="bg-white text-gray-700">
+                      {uploadedDocCount} / {DOCUMENT_FIELDS.length} Uploaded
+                    </Badge>
+                    {flaggedDocs.length > 0 && (
+                      <Badge variant="secondary" className="bg-orange-100 text-orange-800 border border-orange-200">
+                        {flaggedDocs.length} Flagged
+                      </Badge>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <span className="text-xs text-gray-500 uppercase block">Licence Expiry</span>
-                  <span
-                    className={`font-medium ${
-                      (selectedRider.driver_license_days_left ?? 99) < 0
-                        ? "text-red-600"
-                        : (selectedRider.driver_license_days_left ?? 99) <= 30
-                        ? "text-amber-700"
-                        : ""
-                    }`}
-                  >
-                    {formatDate(selectedRider.driver_license_expires_at)}
-                    {selectedRider.driver_license_days_left != null
-                      ? ` (${selectedRider.driver_license_days_left}d)`
-                      : ""}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-xs text-gray-500 uppercase block">Insurance Expiry</span>
-                  <span
-                    className={`font-medium ${
-                      (selectedRider.insurance_days_left ?? 99) < 0
-                        ? "text-red-600"
-                        : (selectedRider.insurance_days_left ?? 99) <= 30
-                        ? "text-amber-700"
-                        : ""
-                    }`}
-                  >
-                    {formatDate(selectedRider.insurance_expires_at)}
-                    {selectedRider.insurance_days_left != null
-                      ? ` (${selectedRider.insurance_days_left}d)`
-                      : ""}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-xs text-gray-500 uppercase block">Deliveries / Rating</span>
-                  <span className="font-medium">
-                    {selectedRider.total_deliveries ?? 0} • {selectedRider.rating ?? "0.0"}/5
-                  </span>
-                </div>
-              </div>
 
-              {/* Documents Grid with Resubmission Checkboxes */}
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-2">
-                  KYC Documents (Check any document requiring re-upload)
-                </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {DOCUMENT_FIELDS.map(({ key, docId, label }) => {
                     const signedUrl = selectedRider[key];
                     const isFlagged = flaggedDocs.includes(docId);
+                    const imgFailed = Boolean(failedImages[docId]);
+
                     return (
                       <div
                         key={key}
-                        className={`border rounded-lg p-3 space-y-2.5 ${
-                          isFlagged ? "border-orange-400 bg-orange-50/40" : "bg-white"
+                        className={`min-w-0 rounded-xl border p-3.5 transition-all flex flex-col gap-3 ${
+                          isFlagged
+                            ? "border-orange-400 bg-orange-50/50 ring-1 ring-orange-200"
+                            : "border-gray-200 bg-white shadow-2xs"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            {canWrite && (
-                              <Checkbox
-                                id={`doc-${docId}`}
-                                checked={isFlagged}
-                                onCheckedChange={() => toggleFlaggedDoc(docId)}
-                              />
-                            )}
-                            <Label htmlFor={`doc-${docId}`} className="text-sm font-medium cursor-pointer">
-                              {label}
-                            </Label>
-                          </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-semibold text-gray-900 leading-snug">
+                            {label}
+                          </span>
                           {signedUrl ? (
-                            <Badge variant="outline" className="text-green-700 border-green-300">
+                            <Badge variant="outline" className="text-green-700 border-green-300 bg-green-50/60 shrink-0 text-[11px]">
                               Uploaded
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="text-gray-400">
+                            <Badge variant="outline" className="text-gray-500 bg-gray-50 shrink-0 text-[11px]">
                               Missing
                             </Badge>
                           )}
                         </div>
 
                         {signedUrl ? (
-                          <div className="space-y-1.5">
-                            <a
-                              href={signedUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="block overflow-hidden rounded border bg-gray-100 h-32 flex items-center justify-center"
-                            >
-                              <img
-                                src={signedUrl}
-                                alt={label}
-                                className="max-h-32 w-full object-contain"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).style.display = "none";
-                                }}
-                              />
-                            </a>
-                            <a
-                              href={signedUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center text-xs font-medium text-indigo-600 hover:underline"
-                            >
-                              <FileText className="w-3.5 h-3.5 mr-1" />
-                              Open signed file
-                              <ExternalLink className="w-3 h-3 ml-1" />
-                            </a>
+                          <div className="relative group rounded-lg border border-gray-200 bg-slate-900/5 h-44 overflow-hidden flex items-center justify-center">
+                            {!imgFailed ? (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewDoc({ label, url: signedUrl })}
+                                className="w-full h-full flex items-center justify-center cursor-zoom-in focus:outline-none"
+                                title={`Zoom ${label}`}
+                              >
+                                <img
+                                  src={signedUrl}
+                                  alt={label}
+                                  className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                                  onError={() =>
+                                    setFailedImages((prev) => ({ ...prev, [docId]: true }))
+                                  }
+                                />
+                                <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-gray-900/75 px-2 py-1 text-[11px] font-medium text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                  <ZoomIn className="w-3 h-3" />
+                                  Zoom
+                                </span>
+                              </button>
+                            ) : (
+                              <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
+                                <FileText className="w-8 h-8 text-indigo-500" />
+                                <p className="text-xs text-gray-600">
+                                  Document file (PDF or non-image)
+                                </p>
+                                <a
+                                  href={signedUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center text-xs font-medium text-indigo-600 hover:underline"
+                                >
+                                  Open signed file
+                                  <ExternalLink className="w-3 h-3 ml-1" />
+                                </a>
+                              </div>
+                            )}
                           </div>
                         ) : (
-                          <div className="h-20 rounded border border-dashed flex items-center justify-center text-xs text-gray-400">
-                            Not uploaded yet
+                          <div className="h-32 rounded-lg border border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center gap-1 text-xs text-gray-400">
+                            <FileText className="w-5 h-5 text-gray-300" />
+                            <span>Not uploaded yet</span>
                           </div>
                         )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100">
+                          {canWrite ? (
+                            <label
+                              htmlFor={`doc-${docId}`}
+                              className="inline-flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer select-none"
+                            >
+                              <Checkbox
+                                id={`doc-${docId}`}
+                                checked={isFlagged}
+                                onCheckedChange={() => toggleFlaggedDoc(docId)}
+                              />
+                              <span className={isFlagged ? "text-orange-800" : ""}>
+                                Flag for re-upload
+                              </span>
+                            </label>
+                          ) : (
+                            <span />
+                          )}
+
+                          {signedUrl && (
+                            <div className="flex items-center gap-3">
+                              {!imgFailed && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewDoc({ label, url: signedUrl })}
+                                  className="inline-flex items-center text-xs font-medium text-gray-700 hover:text-indigo-600 cursor-pointer"
+                                >
+                                  <ZoomIn className="w-3.5 h-3.5 mr-1" />
+                                  Inspect
+                                </button>
+                              )}
+                              <a
+                                href={signedUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center text-xs font-medium text-indigo-600 hover:underline"
+                              >
+                                Open file
+                                <ExternalLink className="w-3 h-3 ml-1" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
                 </div>
               </div>
 
+              {/* Review Notes Card */}
               {canWrite && (
-                <div className="space-y-3 pt-4 border-t">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="kyc-notes">
+                <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-2 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="kyc-notes" className="text-sm font-semibold text-gray-900">
                       Review Notes / Rejection or Resubmission Reason
                     </Label>
-                    <Textarea
-                      id="kyc-notes"
-                      rows={3}
-                      placeholder="Specify why documents are rejected or what the courier needs to re-upload (sent directly to courier)..."
-                      value={adminNotes}
-                      onChange={(e) => setAdminNotes(e.target.value)}
-                    />
+                    <span className="text-xs text-gray-500">
+                      Required for Reject or Resubmit; optional for Approval
+                    </span>
                   </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <Button
-                      variant="outline"
-                      className="text-red-600 border-red-200 hover:bg-red-50"
-                      disabled={processingId === selectedRider.id}
-                      onClick={() =>
-                        setSuspendTarget({
-                          rider: selectedRider,
-                          suspend: selectedRider.user?.is_active ?? true,
-                        })
-                      }
-                    >
-                      <Ban className="w-4 h-4 mr-1.5" />
-                      {selectedRider.user?.is_active === false ? "Reinstate Account" : "Suspend Courier"}
-                    </Button>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="outline"
-                        className="border-orange-300 text-orange-800 hover:bg-orange-50"
-                        disabled={processingId === selectedRider.id}
-                        onClick={() => void handleKycDecision("resubmit_required")}
-                      >
-                        <RotateCcw className="w-4 h-4 mr-1.5" />
-                        Request Resubmission ({flaggedDocs.length})
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        disabled={processingId === selectedRider.id}
-                        onClick={() => void handleKycDecision("reject")}
-                      >
-                        <Ban className="w-4 h-4 mr-1.5" />
-                        Reject / Revoke
-                      </Button>
-                      <Button
-                        className="bg-green-600 hover:bg-green-700 text-white"
-                        disabled={processingId === selectedRider.id}
-                        onClick={() => void handleKycDecision("approve")}
-                      >
-                        <CheckCircle className="w-4 h-4 mr-1.5" />
-                        Approve &amp; Verify
-                      </Button>
-                    </div>
-                  </div>
+                  <Textarea
+                    id="kyc-notes"
+                    rows={3}
+                    placeholder="Specify why documents are rejected or what the courier needs to re-upload (sent directly to the courier)..."
+                    value={adminNotes}
+                    onChange={(e) => {
+                      setAdminNotes(e.target.value);
+                      if (kycFormError) setKycFormError("");
+                    }}
+                    className="bg-white"
+                  />
+                  {kycFormError && (
+                    <p className="text-xs font-medium text-red-600 flex items-center gap-1.5 pt-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      {kycFormError}
+                    </p>
+                  )}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Sticky Action Footer */}
+          {selectedRider && canWrite && (
+            <div className="shrink-0 border-t border-gray-200 bg-white px-5 sm:px-6 py-3.5 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-red-600 border-red-200 hover:bg-red-50 w-full sm:w-auto"
+                disabled={processingId === selectedRider.id}
+                onClick={() =>
+                  setSuspendTarget({
+                    rider: selectedRider,
+                    suspend: selectedRider.user?.is_active ?? true,
+                  })
+                }
+              >
+                <Ban className="w-4 h-4 mr-1.5" />
+                {selectedRider.user?.is_active === false ? "Reinstate Account" : "Suspend Courier"}
+              </Button>
+
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-orange-300 text-orange-800 hover:bg-orange-50"
+                  disabled={processingId === selectedRider.id}
+                  onClick={() => void handleKycDecision("resubmit_required")}
+                >
+                  <RotateCcw className="w-4 h-4 mr-1.5" />
+                  Request Resubmission ({flaggedDocs.length})
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={processingId === selectedRider.id}
+                  onClick={() => void handleKycDecision("reject")}
+                >
+                  <Ban className="w-4 h-4 mr-1.5" />
+                  Reject / Revoke
+                </Button>
+                <Button
+                  size="sm"
+                  className="bg-green-600 hover:bg-green-700 text-white"
+                  disabled={processingId === selectedRider.id}
+                  onClick={() => void handleKycDecision("approve")}
+                >
+                  {processingId === selectedRider.id ? (
+                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <CheckCircle className="w-4 h-4 mr-1.5" />
+                  )}
+                  Approve &amp; Verify
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Full-Screen Document Lightbox Preview */}
+      <Dialog
+        open={Boolean(previewDoc)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewDoc(null);
+        }}
+      >
+        <DialogContent className="max-w-5xl p-0 flex flex-col max-h-[92vh] overflow-hidden gap-0">
+          <DialogHeader className="shrink-0 border-b border-gray-200 bg-white px-5 py-3.5 pr-12 text-left">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <DialogTitle className="text-base font-semibold text-gray-900">
+                  {previewDoc?.label || "Document Preview"}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-gray-500">
+                  Full-resolution signed document inspection
+                </DialogDescription>
+              </div>
+              {previewDoc && (
+                <a
+                  href={previewDoc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                >
+                  Open original in new tab
+                  <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
+                </a>
+              )}
+            </div>
+          </DialogHeader>
+          {previewDoc && (
+            <div className="flex-1 min-h-0 overflow-auto bg-slate-950 p-4 flex items-center justify-center">
+              <img
+                src={previewDoc.url}
+                alt={previewDoc.label}
+                className="max-w-full max-h-[76vh] object-contain rounded shadow-lg"
+              />
             </div>
           )}
         </DialogContent>

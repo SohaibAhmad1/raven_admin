@@ -67,7 +67,7 @@ export function OverviewDashboard() {
 
   if (loading && stats.totalUsers === 0 && stats.totalDeliveries === 0) {
     return (
-      <div className="p-8">
+      <div className="p-4 sm:p-6 lg:p-8">
         <div className="animate-pulse space-y-4">
           <div className="h-8 bg-gray-200 rounded w-48"></div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -112,22 +112,22 @@ export function OverviewDashboard() {
   ];
 
   return (
-    <div className="p-8">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-gray-900 mb-2">Dashboard Overview</h1>
-          <p className="text-gray-600">
+          <h1 className="text-2xl font-bold text-gray-900">Dashboard Overview</h1>
+          <p className="text-sm text-gray-600 mt-1">
             Real-time operational snapshot from the Express backend
           </p>
           {error && <p className="text-red-600 mt-2 text-sm">{error}</p>}
         </div>
         <Button variant="outline" size="sm" onClick={fetchStats} disabled={loading}>
-          <RefreshCw className="w-4 h-4 mr-2" />
+          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
           Refresh
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         {statCards.map((stat, index) => {
           const Icon = stat.icon;
           return (
@@ -180,7 +180,7 @@ export function OverviewDashboard() {
                     <TableCell>£{Number(d.total_fare).toFixed(2)}</TableCell>
                     <TableCell>
                       <Badge variant={d.status === 'delivered' ? 'default' : 'secondary'}>
-                        {d.status.replace('_', ' ')}
+                        {d.status.replace(/_/g, ' ')}
                       </Badge>
                     </TableCell>
                   </TableRow>

@@ -73,7 +73,7 @@ export function ReportsAnalytics() {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Server-Side Operations Analytics</h1>
@@ -166,14 +166,14 @@ export function ReportsAnalytics() {
 
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle className="text-base">Daily Revenue (£ GBP)</CardTitle>
                 <CardDescription className="text-xs">
                   Completed delivery revenue across the selected window
                 </CardDescription>
               </CardHeader>
-              <CardContent className="h-72">
+              <CardContent className="h-72 min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={report.daily_series}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
@@ -196,14 +196,14 @@ export function ReportsAnalytics() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle className="text-base">Daily Order Volume</CardTitle>
                 <CardDescription className="text-xs">
                   Completed vs cancelled deliveries per day
                 </CardDescription>
               </CardHeader>
-              <CardContent className="h-72">
+              <CardContent className="h-72 min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={report.daily_series}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />

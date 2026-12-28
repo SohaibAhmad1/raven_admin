@@ -264,7 +264,7 @@ export function DeliveryManagement({ adminUser }: { adminUser?: User | null }) {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Delivery Operations</h1>
@@ -391,7 +391,7 @@ export function DeliveryManagement({ adminUser }: { adminUser?: User | null }) {
                 </SelectContent>
               </Select>
 
-              <div className="relative w-64">
+              <div className="relative w-full sm:w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <Input
                   placeholder="Search ID, customer, address..."
@@ -520,9 +520,14 @@ export function DeliveryManagement({ adminUser }: { adminUser?: User | null }) {
       </Card>
 
       {/* Enriched Delivery Detail & Intervention Drawer (AD-021, AD-022) */}
-      <Dialog open={Boolean(selectedDelivery)} onOpenChange={() => setSelectedDelivery(null)}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+      <Dialog
+        open={Boolean(selectedDelivery)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedDelivery(null);
+        }}
+      >
+        <DialogContent className="max-w-4xl p-0 flex flex-col max-h-[90vh] overflow-hidden gap-0">
+          <DialogHeader className="shrink-0 border-b border-gray-200 bg-white px-5 sm:px-6 py-4 pr-12 text-left">
             <DialogTitle className="flex items-center gap-2 flex-wrap">
               <span>
                 Delivery #{selectedDelivery?.id.slice(0, 8)} ({selectedDelivery?.order_type})
@@ -544,8 +549,9 @@ export function DeliveryManagement({ adminUser }: { adminUser?: User | null }) {
           </DialogHeader>
 
           {selectedDelivery && (
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5">
             <Tabs defaultValue="overview" className="space-y-4">
-              <TabsList className="grid grid-cols-4 w-full">
+              <TabsList className="grid grid-cols-2 sm:grid-cols-4 w-full h-auto">
                 <TabsTrigger value="overview">Overview &amp; Quote</TabsTrigger>
                 <TabsTrigger value="proofs">
                   Proofs ({selectedDelivery.proofs?.length ?? 0})
@@ -863,6 +869,7 @@ export function DeliveryManagement({ adminUser }: { adminUser?: User | null }) {
                 )}
               </TabsContent>
             </Tabs>
+            </div>
           )}
         </DialogContent>
       </Dialog>

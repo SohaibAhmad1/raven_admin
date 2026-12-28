@@ -162,7 +162,7 @@ export function DisputeManagement({ adminUser }: { adminUser?: User | null }) {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Support, Disputes &amp; Safety 999 Queue</h1>
@@ -251,7 +251,7 @@ export function DisputeManagement({ adminUser }: { adminUser?: User | null }) {
                     </SelectContent>
                   </Select>
 
-                  <div className="relative w-56">
+                  <div className="relative w-full sm:w-56">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                     <Input
                       placeholder="Search subject or order ID..."
@@ -416,24 +416,24 @@ export function DisputeManagement({ adminUser }: { adminUser?: User | null }) {
 
       {/* Case Triage & Resolution Dialog */}
       <Dialog open={Boolean(selectedCase)} onOpenChange={(open) => !open && setSelectedCase(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <span>{selectedCase?.subject}</span>
+        <DialogContent className="max-w-2xl p-0 flex flex-col max-h-[90vh] overflow-hidden gap-0">
+          <DialogHeader className="shrink-0 border-b border-gray-200 bg-white px-5 sm:px-6 py-4 pr-12 text-left">
+            <DialogTitle className="flex flex-wrap items-center gap-2">
+              <span className="break-words">{selectedCase?.subject}</span>
               {selectedCase && getSeverityBadge(selectedCase.severity, selectedCase.category)}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="break-all">
               Case ID: {selectedCase?.id} • Category: {selectedCase?.category.replace(/_/g, " ")}
             </DialogDescription>
           </DialogHeader>
 
           {selectedCase && (
-            <div className="space-y-4 text-sm">
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5 space-y-4 text-sm">
               <div className="p-3.5 rounded-lg bg-gray-50 border space-y-1.5">
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="min-w-0">
                     <span className="text-gray-500">Reporter: </span>
-                    <span className="font-medium">
+                    <span className="font-medium break-all">
                       {selectedCase.reporter?.name || selectedCase.user_role} ({selectedCase.reporter?.email || "—"})
                     </span>
                   </div>
@@ -441,28 +441,28 @@ export function DisputeManagement({ adminUser }: { adminUser?: User | null }) {
                     <span className="text-gray-500">Phone: </span>
                     <span className="font-medium">{selectedCase.reporter?.phone || "N/A"}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-gray-500">Order ID: </span>
-                    <span className="font-mono">{selectedCase.order_id || "None"}</span>
+                    <span className="font-mono break-all">{selectedCase.order_id || "None"}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-gray-500">Assigned To: </span>
-                    <span className="font-medium">
+                    <span className="font-medium break-all">
                       {selectedCase.assignee?.name || selectedCase.assignee?.email || "Unassigned"}
                     </span>
                   </div>
                 </div>
-                <div className="pt-2 border-t text-gray-800 whitespace-pre-wrap">
+                <div className="pt-2 border-t text-gray-800 whitespace-pre-wrap break-words">
                   {selectedCase.description}
                 </div>
                 {selectedCase.metadata && Object.keys(selectedCase.metadata).length > 0 && (
-                  <pre className="text-[11px] bg-slate-900 text-slate-100 p-2 rounded overflow-x-auto mt-2">
+                  <pre className="text-[11px] bg-slate-900 text-slate-100 p-2 rounded overflow-x-auto max-h-48 mt-2">
                     {JSON.stringify(selectedCase.metadata, null, 2)}
                   </pre>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Case Status</Label>
                   <Select
@@ -515,7 +515,7 @@ export function DisputeManagement({ adminUser }: { adminUser?: User | null }) {
             </div>
           )}
 
-          <DialogFooter className="gap-2">
+          <DialogFooter className="shrink-0 border-t border-gray-200 bg-gray-50 px-5 sm:px-6 py-3.5 gap-2">
             <Button variant="outline" onClick={() => setSelectedCase(null)} disabled={savingCase}>
               Close
             </Button>

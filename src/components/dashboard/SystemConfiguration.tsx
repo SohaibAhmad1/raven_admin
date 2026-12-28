@@ -160,7 +160,7 @@ export function SystemConfiguration({
 
   if (loading) {
     return (
-      <div className="p-8">
+      <div className="p-4 sm:p-6 lg:p-8">
         <div className="animate-pulse space-y-4">
           <div className="h-8 bg-gray-200 rounded w-56"></div>
           <div className="h-64 bg-gray-200 rounded"></div>
@@ -172,7 +172,7 @@ export function SystemConfiguration({
   const subRole = getAdminSubRole(adminUser);
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">System &amp; Security Configuration</h1>
         <p className="text-sm text-gray-600 mt-1">
@@ -208,10 +208,10 @@ export function SystemConfiguration({
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="min-w-0">
                     <Label className="text-xs text-gray-500">Email</Label>
-                    <div className="font-medium mt-0.5">{adminUser?.email || "N/A"}</div>
+                    <div className="font-medium mt-0.5 break-all">{adminUser?.email || "N/A"}</div>
                   </div>
                   <div>
                     <Label className="text-xs text-gray-500">Name</Label>
@@ -362,7 +362,7 @@ export function SystemConfiguration({
                 {canWriteSettings && (
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t">
                     <Input
-                      className="max-w-md"
+                      className="w-full sm:max-w-md"
                       placeholder="Audit reason for service area change..."
                       value={settingsReason}
                       onChange={(e) => setSettingsReason(e.target.value)}

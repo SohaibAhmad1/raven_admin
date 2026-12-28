@@ -179,7 +179,7 @@ export function AuditLogViewer({ adminUser }: { adminUser?: User | null }) {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
@@ -275,7 +275,7 @@ export function AuditLogViewer({ adminUser }: { adminUser?: User | null }) {
                     </SelectContent>
                   </Select>
 
-                  <div className="relative w-60">
+                  <div className="relative w-full sm:w-60">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                     <Input
                       placeholder="Search action, email, reason..."
@@ -399,7 +399,7 @@ export function AuditLogViewer({ adminUser }: { adminUser?: User | null }) {
                   >
                     <Input
                       placeholder="Order UUID..."
-                      className="w-48 font-mono text-xs"
+                      className="w-full sm:w-48 font-mono text-xs"
                       value={orderIdQuery}
                       onChange={(e) => setOrderIdQuery(e.target.value)}
                     />
@@ -479,39 +479,39 @@ export function AuditLogViewer({ adminUser }: { adminUser?: User | null }) {
       </Tabs>
 
       {/* Admin Audit Entry Inspector */}
-      <Dialog open={Boolean(selectedAudit)} onOpenChange={() => setSelectedAudit(null)}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Audit Entry: {selectedAudit?.action}</DialogTitle>
+      <Dialog open={Boolean(selectedAudit)} onOpenChange={(open) => !open && setSelectedAudit(null)}>
+        <DialogContent className="max-w-2xl p-0 flex flex-col max-h-[85vh] overflow-hidden gap-0">
+          <DialogHeader className="shrink-0 border-b border-gray-200 bg-white px-5 sm:px-6 py-4 pr-12 text-left">
+            <DialogTitle className="break-all">Audit Entry: {selectedAudit?.action}</DialogTitle>
             <DialogDescription>
               {selectedAudit ? formatTimestamp(selectedAudit.created_at) : ""} • IP:{" "}
               {selectedAudit?.ip_address || "N/A"}
             </DialogDescription>
           </DialogHeader>
           {selectedAudit && (
-            <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3 p-3 bg-gray-50 rounded border">
-                <div>
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-gray-50 rounded border">
+                <div className="min-w-0">
                   <span className="text-gray-500 block">Actor</span>
-                  <span className="font-medium">
+                  <span className="font-medium break-all">
                     {selectedAudit.actor_email || "System"} ({selectedAudit.actor_sub_role || "admin"})
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-gray-500 block">Resource</span>
-                  <span className="font-mono">
+                  <span className="font-mono break-all">
                     {selectedAudit.resource_type} / {selectedAudit.resource_id || "—"}
                   </span>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <span className="text-gray-500 block">Audit Reason</span>
-                  <span className="font-medium">{selectedAudit.reason || "—"}</span>
+                  <span className="font-medium break-words">{selectedAudit.reason || "—"}</span>
                 </div>
               </div>
               {selectedAudit.before_state && (
                 <div>
                   <div className="font-semibold mb-1">Before State</div>
-                  <pre className="bg-slate-900 text-slate-100 p-2.5 rounded overflow-x-auto">
+                  <pre className="bg-slate-900 text-slate-100 p-2.5 rounded overflow-auto max-h-60">
                     {JSON.stringify(selectedAudit.before_state, null, 2)}
                   </pre>
                 </div>
@@ -519,20 +519,20 @@ export function AuditLogViewer({ adminUser }: { adminUser?: User | null }) {
               {selectedAudit.after_state && (
                 <div>
                   <div className="font-semibold mb-1">After State</div>
-                  <pre className="bg-slate-900 text-slate-100 p-2.5 rounded overflow-x-auto">
+                  <pre className="bg-slate-900 text-slate-100 p-2.5 rounded overflow-auto max-h-60">
                     {JSON.stringify(selectedAudit.after_state, null, 2)}
                   </pre>
                 </div>
               )}
               <div>
                 <div className="font-semibold mb-1">Metadata</div>
-                <pre className="bg-slate-900 text-slate-100 p-2.5 rounded overflow-x-auto">
+                <pre className="bg-slate-900 text-slate-100 p-2.5 rounded overflow-auto max-h-60">
                   {JSON.stringify(selectedAudit.metadata || {}, null, 2)}
                 </pre>
               </div>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t border-gray-200 bg-gray-50 px-5 sm:px-6 py-3">
             <Button variant="outline" onClick={() => setSelectedAudit(null)}>
               Close
             </Button>
@@ -541,16 +541,16 @@ export function AuditLogViewer({ adminUser }: { adminUser?: User | null }) {
       </Dialog>
 
       {/* Order Event Inspector */}
-      <Dialog open={Boolean(selectedEvent)} onOpenChange={() => setSelectedEvent(null)}>
+      <Dialog open={Boolean(selectedEvent)} onOpenChange={(open) => !open && setSelectedEvent(null)}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Order Event Metadata</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="break-all">
               Order {selectedEvent?.order_id} • {selectedEvent ? formatTimestamp(selectedEvent.created_at) : ""}
             </DialogDescription>
           </DialogHeader>
           {selectedEvent && (
-            <pre className="bg-slate-900 text-slate-100 p-3 rounded text-xs overflow-x-auto">
+            <pre className="bg-slate-900 text-slate-100 p-3 rounded text-xs overflow-auto max-h-72">
               {JSON.stringify(selectedEvent.metadata || {}, null, 2)}
             </pre>
           )}

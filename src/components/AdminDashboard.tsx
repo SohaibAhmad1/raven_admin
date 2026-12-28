@@ -1,8 +1,9 @@
 import React, { Suspense, lazy, useEffect, useState } from "react";
-import { ShieldAlert } from "lucide-react";
+import { Menu, ShieldAlert, Truck } from "lucide-react";
 import { Sidebar, ADMIN_MENU_ITEMS } from "./Sidebar";
 import { Card, CardContent } from "./ui/card";
 import { Button } from "./ui/button";
+import { Badge } from "./ui/badge";
 import { hasPermission, ADMIN_SUB_ROLE_LABELS, getAdminSubRole } from "../lib/auth";
 import type { User } from "../lib/models";
 
@@ -105,6 +106,11 @@ export function AdminDashboard({
     resolveViewFromPath(window.location.pathname),
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const activeItemLabel =
+    ADMIN_MENU_ITEMS.find((item) => item.id === currentView)?.label ?? "Overview";
+  const subRoleLabel = ADMIN_SUB_ROLE_LABELS[getAdminSubRole(adminUser)];
 
   useEffect(() => {
     const handlePopState = () => {
@@ -181,21 +187,47 @@ export function AdminDashboard({
   };
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-gray-50">
       <Sidebar
         currentView={currentView}
         onViewChange={navigateTo}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
         adminUser={adminUser}
         onLogout={onLogout}
       />
       <main
-        className={`flex-1 overflow-auto transition-all duration-300 ${
-          sidebarCollapsed ? "ml-16" : "ml-64"
+        className={`flex-1 min-w-0 flex flex-col h-screen overflow-y-auto overflow-x-hidden transition-all duration-300 ${
+          sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"
         }`}
       >
-        <Suspense fallback={<ViewLoadingFallback />}>{renderView()}</Suspense>
+        {/* Mobile & Tablet Header Bar */}
+        <header className="lg:hidden sticky top-0 z-20 flex items-center justify-between gap-3 bg-white border-b border-gray-200 px-4 py-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="px-2 shrink-0"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <Menu className="w-5 h-5" />
+            </Button>
+            <div className="bg-indigo-600 p-1.5 rounded-md shrink-0">
+              <Truck className="w-4 h-4 text-white" />
+            </div>
+            <span className="font-semibold text-gray-900 truncate">{activeItemLabel}</span>
+          </div>
+          <Badge variant="outline" className="text-[11px] bg-indigo-50 text-indigo-700 border-indigo-200 shrink-0">
+            {subRoleLabel}
+          </Badge>
+        </header>
+
+        <div className="flex-1 min-w-0">
+          <Suspense fallback={<ViewLoadingFallback />}>{renderView()}</Suspense>
+        </div>
       </main>
     </div>
   );

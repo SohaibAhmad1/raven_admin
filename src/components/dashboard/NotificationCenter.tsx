@@ -10,7 +10,7 @@ import { Switch } from "../ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Bell, Edit, RefreshCw, RotateCcw } from "lucide-react";
 import {
   formatApiError,
@@ -114,7 +114,7 @@ export function NotificationCenter({ adminUser }: { adminUser?: User | null }) {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
@@ -296,9 +296,12 @@ export function NotificationCenter({ adminUser }: { adminUser?: User | null }) {
 
       {/* Edit Template Modal */}
       <Dialog open={Boolean(editingTemplate)} onOpenChange={(open) => !open && setEditingTemplate(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Edit Notification Template</DialogTitle>
+            <DialogDescription>
+              Customize the channel, activation status, title, and body placeholders for this alert.
+            </DialogDescription>
           </DialogHeader>
           {editingTemplate && (
             <div className="space-y-4 py-2">
@@ -309,7 +312,7 @@ export function NotificationCenter({ adminUser }: { adminUser?: User | null }) {
                   onChange={(e) => setEditingTemplate({ ...editingTemplate, name: e.target.value })}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4 items-center">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
                 <div className="space-y-1.5">
                   <Label>Channel</Label>
                   <Select

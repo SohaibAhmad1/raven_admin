@@ -271,7 +271,7 @@ export function PricingControl({ adminUser }: { adminUser?: User | null }) {
   }
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Pricing Control &amp; Version History</h1>
         <p className="text-sm text-gray-600 mt-1">
@@ -362,7 +362,7 @@ export function PricingControl({ adminUser }: { adminUser?: User | null }) {
 
         <Card>
           <CardHeader>
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <PoundSterling className="w-5 h-5 text-indigo-600" />
@@ -548,7 +548,7 @@ export function PricingControl({ adminUser }: { adminUser?: User | null }) {
                       onChange={(e) => setSimulatedDistance(parseFloat(e.target.value) || 1)}
                       className="w-full accent-indigo-600 cursor-pointer"
                     />
-                    <div className="flex justify-between text-xs text-gray-600">
+                    <div className="flex flex-wrap justify-between gap-2 text-xs text-gray-600">
                       <span>Base: £{previewCalculation.baseCost.toFixed(2)}</span>
                       <span>Distance: £{previewCalculation.distCost.toFixed(2)}</span>
                       <span>
@@ -592,16 +592,17 @@ export function PricingControl({ adminUser }: { adminUser?: User | null }) {
 
       {/* Pricing Version History & Diff Modal (AD-032) */}
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
+        <DialogContent className="max-w-2xl p-0 flex flex-col max-h-[85vh] overflow-hidden gap-0">
+          <DialogHeader className="shrink-0 border-b border-gray-200 bg-white px-5 sm:px-6 py-4 pr-12 text-left">
             <DialogTitle className="flex items-center gap-2">
-              <History className="w-5 h-5 text-indigo-600" />
+              <History className="w-5 h-5 text-indigo-600 shrink-0" />
               Pricing Version History — {selectedPricing?.vehicle_type || "Tier"}
             </DialogTitle>
             <DialogDescription>
               Immutable snapshots of all pricing changes with before/after diffs and audit reasons.
             </DialogDescription>
           </DialogHeader>
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4">
           {historyLoading ? (
             <p className="py-8 text-center text-sm text-gray-500">Loading history...</p>
           ) : historyEntries.length === 0 ? (
@@ -630,10 +631,10 @@ export function PricingControl({ adminUser }: { adminUser?: User | null }) {
                     {Object.entries(entry.diff || {}).map(([field, delta]) => (
                       <div
                         key={field}
-                        className="bg-white border rounded px-2.5 py-1.5 text-xs flex items-center justify-between"
+                        className="bg-white border rounded px-2.5 py-1.5 text-xs flex items-center justify-between gap-2"
                       >
-                        <span className="font-mono text-gray-600">{field}</span>
-                        <span>
+                        <span className="font-mono text-gray-600 truncate">{field}</span>
+                        <span className="shrink-0">
                           <span className="line-through text-red-600 mr-1.5">
                             {String(delta.before ?? "—")}
                           </span>
@@ -649,6 +650,7 @@ export function PricingControl({ adminUser }: { adminUser?: User | null }) {
               ))}
             </div>
           )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>
