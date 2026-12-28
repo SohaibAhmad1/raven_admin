@@ -69,7 +69,12 @@ export class ApiError extends Error {
   }
 }
 
-const baseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const configuredBaseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const useSameOriginProxy =
+  typeof window !== "undefined" &&
+  window.location.hostname.endsWith(".vercel.app") &&
+  import.meta.env.VITE_DISABLE_SAME_ORIGIN_PROXY !== "true";
+const baseUrl = useSameOriginProxy ? "" : configuredBaseUrl;
 const DEFAULT_TIMEOUT_MS = 45000;
 
 let unauthorizedHandler: (() => void) | null = null;
